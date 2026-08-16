@@ -1,86 +1,133 @@
-# 🍅 番茄工作法（Pomodoro Technique）
+# 🍅 Pomodoro Technique
 
-单文件纯前端番茄钟 Web 应用，含 nginx Basic Auth 访问保护，可直接打包成 Docker 容器部署到你的阿里云服务器，只为自己提供服务。
+[**English**](README.md) | [简体中文](README.zh-CN.md)
 
-## 功能一览
+> A minimal, dependency-free Pomodoro timer web app — a **single HTML file**, zero build step, works offline. Includes task management, multi-channel reminders, localStorage persistence, and nginx **Basic Auth** protection, ready to be containerized and deployed on your own server for personal use.
 
-- **三阶段计时**：专注 25 分钟 / 短休息 5 分钟 / 长休息 15 分钟（默认）
-- **自动流转**：专注 → 短休 → 专注…每完成 4 个番茄 → 长休 → 回到专注
-- **控制**：开始 / 暂停 / 重置 / 跳过（空格键也可开始/暂停）
-- **提醒**：声音 + 浏览器桌面通知 + 页面闪烁（三合一）
-- **今日任务**：添加 / 删除 / 绑定当前番茄 / 勾选完成，任务显示已完成番茄数 🍅
-- **设置**：自定义各阶段时长、长休间隔、是否自动开始下一阶段
-- **持久化**：localStorage 保存设置、任务、今日番茄数与阶段状态（刷新不丢）
-- **访问保护**：nginx Basic Auth，输入密码才能访问页面
+![License](https://img.shields.io/badge/license-Apache--2.0-red) ![Stack](https://img.shields.io/badge/stack-100%25%20Vanilla%20JS-orange) ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen) ![Bundle](https://img.shields.io/badge/single%20file-index.html-blue)
 
-## 文件结构
+---
 
+## ✨ Features
+
+| | |
+|---|---|
+| ⏱️ **Three-phase timer** | Focus 25 min · Short break 5 min · Long break 15 min (all customizable) |
+| 🔄 **Automatic cycle** | Focus → short break → focus … → long break after every **4 pomodoros** → back to focus |
+| ▶️ **Full control** | Start / Pause / Reset / Skip · `Space` bar shortcut |
+| 🔔 **Multi-channel reminders** | Sound (Web Audio) + desktop notifications + on-screen flash |
+| ✅ **Today's tasks** | Add / delete / bind to the current pomodoro / mark complete — each task tracks its own 🍅 count |
+| ⚙️ **Settings** | Custom durations, long-break interval, auto-start next phase |
+| 💾 **Persistence** | Settings, tasks, today's count and the in-flight timer all survive a page refresh |
+| 🔐 **Access protection** | nginx Basic Auth — nothing is served without the password |
+| 📦 **Zero dependencies** | Single file, no build step, works offline, double-click to run |
+
+---
+
+## 🚀 Quick Start (local)
+
+No build, no install — just open the file:
+
+```bash
+# Option 1: double-click index.html
+# Option 2: serve it with any static server
+python3 -m http.server 8000
+# then open http://localhost:8000
 ```
-Pomodoro-Technique/
-├── index.html      # 应用本体（内联 CSS/JS，零依赖）
-├── nginx.conf      # nginx 配置（Basic Auth + 安全响应头）
-├── Dockerfile      # 容器镜像（构建时生成 htpasswd）
-└── .dockerignore
-```
 
-## 本地使用（无需部署）
+> Local usage has **no password protection** — Basic Auth is enforced by the server (see below).
 
-直接双击打开 `index.html` 即可，纯本地运行，无密码保护。
+---
 
-## 容器化部署（阿里云服务器）
+## 🐳 Docker Deployment
 
-### 方式一：构建时指定密码（简单，密码会写进镜像）
+The image bundles nginx with Basic Auth, so your deployed instance is protected by default.
+
+### Option A — credentials baked in at build time (simple)
 
 ```bash
 docker build \
-  --build-arg AUTH_USER=你的用户名 \
-  --build-arg AUTH_PASS=你的密码 \
+  --build-arg AUTH_USER=your_user \
+  --build-arg AUTH_PASS=your_pass \
   -t pomodoro:latest .
 
 docker run -d --name pomodoro --restart unless-stopped -p 8080:80 pomodoro:latest
 ```
 
-然后访问 `http://服务器公网IP:8080`，浏览器会弹出密码框。
+Open `http://<server-ip>:8080` — the browser will prompt for the password.
 
-> ⚠️ 密码含 `$`、`!`、空格等特殊字符时请用引号包裹，避免被 shell 解释。密码会以哈希形式留在镜像层中，仅限个人服务器使用可接受。
+> ⚠️ Quote the credentials if they contain shell-special characters (`$`, `!`, spaces). The password hash stays inside the image layer — acceptable for a personal server.
 
-### 方式二：运行时挂载 htpasswd（推荐，密码不进镜像）
+### Option B — mount htpasswd at runtime (recommended, password not in the image)
 
 ```bash
-# 1. 生成 htpasswd 文件（任选一台有 Docker 的机器）
-docker run --rm httpd:2.4-alpine htpasswd -bnB 你的用户名 你的密码 > htpasswd
+# 1. Generate an htpasswd file (on any machine with Docker)
+docker run --rm httpd:2.4-alpine htpasswd -bnB your_user your_pass > htpasswd
 
-# 2. 构建镜像（不传 AUTH_PASS，或用默认值即可，反正会被挂载文件覆盖）
+# 2. Build the image (build-time credentials are irrelevant; the mount overrides them)
 docker build -t pomodoro:latest .
 
-# 3. 运行并挂载 htpasswd（只读）
+# 3. Run with the htpasswd mounted read-only
 docker run -d --name pomodoro --restart unless-stopped \
   -p 8080:80 \
   -v "$(pwd)/htpasswd:/etc/nginx/.htpasswd:ro" \
   pomodoro:latest
 ```
 
-修改密码只需重新生成 `htpasswd` 文件并重启容器：
+**Changing the password** — regenerate the file and restart:
 
 ```bash
-docker run --rm httpd:2.4-alpine htpasswd -bnB 新用户名 新密码 > htpasswd
+docker run --rm httpd:2.4-alpine htpasswd -bnB new_user new_pass > htpasswd
 docker restart pomodoro
 ```
 
-### 服务器放行端口
+### Firewall
 
-在阿里云控制台 → 安全组中放行 8080 端口（入方向）。若想隐藏端口，也可用 nginx/Caddy 反代到 80/443。
+Open port `8080` (inbound) in your cloud security group, or hide it behind an nginx/Caddy reverse proxy on 80/443.
 
-## 安全说明（务必阅读）
+---
 
-1. **Basic Auth 明文传输**：未配置 TLS 时密码是明文传输的，公网部署**强烈建议启用 HTTPS**。可用 Caddy 自动签发证书反代，或阿里云免费 SSL 证书 + nginx 443 配置。
-2. **桌面通知需要 HTTPS**：浏览器 Notification API 仅在 HTTPS（或 localhost）下可用。HTTP 下会自动降级为「声音 + 页面闪烁」，不影响使用。
-3. **防暴力破解**：本应用按单用户个人服务设计，未做登录限速。如需更强防护，可在入口加 fail2ban，或通过安全组/防火墙把 8080 端口限制为仅你的来源 IP 可访问。
-4. **数据存于浏览器 localStorage**：换设备/清缓存会丢失任务与统计，适合个人轻量使用。
+## 📁 Project Structure
 
-## 技术说明
+| File | Purpose |
+|---|---|
+| `index.html` | The entire application (inline CSS/JS, zero dependencies) |
+| `nginx.conf` | nginx site config: Basic Auth + security response headers |
+| `Dockerfile` | `nginx:alpine` image; generates `htpasswd` at build time |
+| `.dockerignore` | Build-context exclusions |
+| `README.md` / `README.zh-CN.md` | Documentation (EN / 简体中文) |
+| `LICENSE` | Apache-2.0 |
 
-- 纯前端单文件，无任何依赖，双击即用
-- 计时基于时间戳（`endTime`）计算，后台标签页被浏览器限流也不会漂移
-- 每秒钟写入 localStorage，刷新页面可恢复进行中的番茄
-- 新的一天自动重置「今日番茄数」与任务番茄计数（任务列表保留）
+---
+
+## 🎮 Usage
+
+- **Timer** — `Start` begins the current phase; the ring shows progress; the phase badge indicates *Focus / Short break / Long break*; cycle dots show how many pomodoros remain until the long break.
+- **Tasks** — type a task and press `Enter` to add it. **Click a task** to bind it to the current pomodoro (it gets a 🍅 when you finish). Use `☐` to mark it complete and `✕` to delete it.
+- **Settings** (⚙️ top-right) — customize focus / short / long durations, the long-break interval, and whether the next phase starts automatically.
+- **Shortcut** — `Space` starts/pauses the timer (ignored while the settings dialog is open or an input is focused).
+
+---
+
+## 🔒 Security Notes
+
+1. **Basic Auth transmits credentials in plaintext** without TLS. For public deployments, **enable HTTPS** — e.g. Caddy with automatic certificates, or Alibaba Cloud free SSL + nginx on 443.
+2. **Desktop notifications require HTTPS** (or `localhost`). Over plain HTTP they degrade gracefully to sound + on-screen flash — the app keeps working.
+3. **No brute-force protection** — this is a single-user personal service. If you expose it publicly, consider `fail2ban` or restrict the port to your own source IP via the security group / firewall.
+4. **Data lives in the browser's localStorage** — clearing cache or switching devices loses tasks and stats. Suitable for light personal use.
+
+---
+
+## ⚙️ Technical Details
+
+- **Timestamp-based timing** — the timer derives the remaining seconds from `state.endTime`, so background-tab throttling never makes it drift.
+- **localStorage keys** — `pomo_settings` and `pomo_state` (reserved `pomo_` prefix).
+- **Daily reset** — today's pomodoro counts reset on a new day (the task list is kept).
+- **Skip ≠ completed** — skipping a focus phase does not count a pomodoro.
+- **Fully client-side** — the app contains **no password or auth logic**; protection is enforced by nginx at the server, where it cannot be bypassed by reading the page source.
+
+---
+
+## 📄 License
+
+[Apache-2.0](LICENSE) © FlyingHeNanman

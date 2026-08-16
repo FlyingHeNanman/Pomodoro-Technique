@@ -20,7 +20,8 @@
 ├── nginx.conf      # nginx 站点配置：Basic Auth + 安全响应头
 ├── Dockerfile      # 镜像：nginx:alpine + 构建时生成 htpasswd
 ├── .dockerignore   # 构建上下文排除
-├── README.md       # 功能说明 + 部署指南（修改功能后需同步更新）
+├── README.md       # 功能说明 + 部署指南（英文，默认入口）
+├── README.zh-CN.md # 功能说明 + 部署指南（简体中文版）
 ├── AGENTS.md       # 本文件
 ├── LICENSE         # Apache-2.0
 └── .gitignore
@@ -73,14 +74,15 @@ docker run -d --name pomodoro --restart unless-stopped -p 8080:80 pomodoro:lates
 
 ## 修改指南
 
-1. **保持单文件**：新功能优先在 `index.html` 内实现；确需新增文件时，同步更新 `.dockerignore`（若影响镜像）与 `README.md`（若影响使用/部署）。
-2. **用户输入必须转义**：任务标题等用户输入插入 DOM 前调用 `escapeHtml()`，防 XSS（页面在本地直开时无 Basic Auth 保护）。
-3. **数值输入收敛**：设置项用 `clampInt(value, min, max, fallback)` 约束范围，防止脏数据写入 localStorage。
-4. **改动后验证**：
+1. **保持单文件**：新功能优先在 `index.html` 内实现；确需新增文件时，同步更新 `.dockerignore`（若影响镜像）。
+2. **文档双版同步**：改动影响使用/部署时，需同时更新 `README.md`（英文）与 `README.zh-CN.md`（中文），并保持两份内容一致（README.md 为默认入口，顶部有语言切换链接）。
+3. **用户输入必须转义**：任务标题等用户输入插入 DOM 前调用 `escapeHtml()`，防 XSS（页面在本地直开时无 Basic Auth 保护）。
+4. **数值输入收敛**：设置项用 `clampInt(value, min, max, fallback)` 约束范围，防止脏数据写入 localStorage。
+5. **改动后验证**：
    - 提取内联 JS 跑 `node --check`；
    - 本地打开 `index.html` 手动过一遍：开始→暂停→重置→跳过、任务增删绑、设置保存、刷新恢复；
    - 改动部署相关文件（`nginx.conf`/`Dockerfile`）后，确认容器能构建并正常弹出密码框。
-5. **文案**：新增提示文案保持中文、简洁、与现有语气一致。
+6. **文案**：新增提示文案保持中文、简洁、与现有语气一致。
 
 ## 安全注意事项（写代码时牢记）
 
