@@ -43,43 +43,38 @@ python3 -m http.server 8000
 
 The image bundles nginx with Basic Auth, so your deployed instance is protected by default.
 
-### Option A — credentials baked in at build time (simple)
+### Credentials as environment variables (passed at startup)
+
+Credentials are **not** baked into the image — the container reads `AUTH_USER` / `AUTH_PASS` from the environment at startup and generates the `htpasswd` file on the fly.
 
 ```bash
-docker build \
-  --build-arg AUTH_USER=your_user \
-  --build-arg AUTH_PASS=your_pass \
-  -t pomodoro:latest .
+# Build
+docker build -t pomodoro:latest .
 
-docker run -d --name pomodoro --restart unless-stopped -p 8080:80 pomodoro:latest
+# Run — pass credentials as environment variables
+docker run -d --name pomodoro --restart unless-stopped \
+  -p 8080:80 \
+  -e AUTH_USER=your_user \
+  -e AUTH_PASS='your_pass' \
+  pomodoro:latest
 ```
 
 Open `http://<server-ip>:8080` — the browser will prompt for the password.
 
-> ⚠️ Quote the credentials if they contain shell-special characters (`$`, `!`, spaces). The password hash stays inside the image layer — acceptable for a personal server.
+The startup script **fails fast** if `AUTH_USER` or `AUTH_PASS` is missing, so the container can never run unprotected.
 
-### Option B — mount htpasswd at runtime (recommended, password not in the image)
+**Changing the credentials** — recreate the container with new values:
 
 ```bash
-# 1. Generate an htpasswd file (on any machine with Docker)
-docker run --rm httpd:2.4-alpine htpasswd -bnB your_user your_pass > htpasswd
-
-# 2. Build the image (build-time credentials are irrelevant; the mount overrides them)
-docker build -t pomodoro:latest .
-
-# 3. Run with the htpasswd mounted read-only
+docker rm -f pomodoro
 docker run -d --name pomodoro --restart unless-stopped \
   -p 8080:80 \
-  -v "$(pwd)/htpasswd:/etc/nginx/.htpasswd:ro" \
+  -e AUTH_USER=new_user \
+  -e AUTH_PASS='new_pass' \
   pomodoro:latest
 ```
 
-**Changing the password** — regenerate the file and restart:
-
-```bash
-docker run --rm httpd:2.4-alpine htpasswd -bnB new_user new_pass > htpasswd
-docker restart pomodoro
-```
+> 💡 Environment variables live in the container config and are visible via `docker inspect` — anyone with host access can read them (standard for containers). Nothing credential-related is stored in the image itself.
 
 ### Firewall
 
@@ -93,7 +88,8 @@ Open port `8080` (inbound) in your cloud security group, or hide it behind an ng
 |---|---|
 | `index.html` | The entire application (inline CSS/JS, zero dependencies) |
 | `nginx.conf` | nginx site config: Basic Auth + security response headers |
-| `Dockerfile` | `nginx:alpine` image; generates `htpasswd` at build time |
+| `entrypoint.sh` | Container entrypoint: validates `AUTH_USER` / `AUTH_PASS` env vars, generates `htpasswd`, starts nginx |
+| `Dockerfile` | `nginx:alpine` image + entrypoint; credentials passed via env at runtime |
 | `.dockerignore` | Build-context exclusions |
 | `README.md` / `README.zh-CN.md` | Documentation (EN / 简体中文) |
 | `LICENSE` | Apache-2.0 |

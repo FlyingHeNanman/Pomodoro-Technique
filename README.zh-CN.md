@@ -43,43 +43,38 @@ python3 -m http.server 8000
 
 镜像内置 nginx + Basic Auth，部署后默认受密码保护。
 
-### 方式一：构建时写入凭据（简单）
+### 凭据通过环境变量传入（容器启动时）
+
+凭据**不写入镜像** —— 容器启动时从环境变量 `AUTH_USER` / `AUTH_PASS` 读取，并现场生成 `htpasswd` 文件。
 
 ```bash
-docker build \
-  --build-arg AUTH_USER=你的用户名 \
-  --build-arg AUTH_PASS=你的密码 \
-  -t pomodoro:latest .
+# 构建
+docker build -t pomodoro:latest .
 
-docker run -d --name pomodoro --restart unless-stopped -p 8080:80 pomodoro:latest
+# 运行 —— 通过环境变量传入凭据
+docker run -d --name pomodoro --restart unless-stopped \
+  -p 8080:80 \
+  -e AUTH_USER=你的用户名 \
+  -e AUTH_PASS='你的密码' \
+  pomodoro:latest
 ```
 
 访问 `http://服务器IP:8080`，浏览器会弹出密码框。
 
-> ⚠️ 密码含 shell 特殊字符（`$`、`!`、空格）时请加引号。密码哈希会留在镜像层中，个人服务器使用可接受。
+启动脚本在 `AUTH_USER` 或 `AUTH_PASS` 缺失时会**直接报错退出**，保证容器永远不会在无保护状态下运行。
 
-### 方式二：运行时挂载 htpasswd（推荐，密码不进镜像）
+**修改凭据** —— 用新值重建容器即可：
 
 ```bash
-# 1. 生成 htpasswd 文件（任选一台有 Docker 的机器）
-docker run --rm httpd:2.4-alpine htpasswd -bnB 你的用户名 你的密码 > htpasswd
-
-# 2. 构建镜像（构建时凭据会被挂载文件覆盖，用默认值即可）
-docker build -t pomodoro:latest .
-
-# 3. 运行并只读挂载 htpasswd
+docker rm -f pomodoro
 docker run -d --name pomodoro --restart unless-stopped \
   -p 8080:80 \
-  -v "$(pwd)/htpasswd:/etc/nginx/.htpasswd:ro" \
+  -e AUTH_USER=新用户名 \
+  -e AUTH_PASS='新密码' \
   pomodoro:latest
 ```
 
-**修改密码** —— 重新生成文件并重启容器：
-
-```bash
-docker run --rm httpd:2.4-alpine htpasswd -bnB 新用户名 新密码 > htpasswd
-docker restart pomodoro
-```
+> 💡 环境变量存放在容器配置中，`docker inspect` 可见 —— 有宿主机权限的人都能读到（这是容器应用的标准情况）。镜像本身不含任何凭据信息。
 
 ### 放行端口
 
@@ -93,7 +88,8 @@ docker restart pomodoro
 |---|---|
 | `index.html` | 应用本体（内联 CSS/JS，零依赖） |
 | `nginx.conf` | nginx 站点配置：Basic Auth + 安全响应头 |
-| `Dockerfile` | `nginx:alpine` 镜像，构建时生成 `htpasswd` |
+| `entrypoint.sh` | 容器入口：校验 `AUTH_USER` / `AUTH_PASS` 环境变量，生成 `htpasswd`，启动 nginx |
+| `Dockerfile` | `nginx:alpine` 镜像 + entrypoint；凭据运行时通过环境变量传入 |
 | `.dockerignore` | 构建上下文排除项 |
 | `README.md` / `README.zh-CN.md` | 文档（英文 / 简体中文） |
 | `LICENSE` | Apache-2.0 |

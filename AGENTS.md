@@ -18,8 +18,10 @@
 ```
 ├── index.html      # 应用本体（唯一源码，内联 CSS/JS）
 ├── nginx.conf      # nginx 站点配置：Basic Auth + 安全响应头
-├── Dockerfile      # 镜像：nginx:alpine + 构建时生成 htpasswd
+├── entrypoint.sh   # 容器入口：校验 AUTH_USER/AUTH_PASS 环境变量并生成 htpasswd
+├── Dockerfile      # 镜像：nginx:alpine + entrypoint，凭据运行时以环境变量传入
 ├── .dockerignore   # 构建上下文排除
+├── .gitattributes  # *.sh 强制 LF 行尾
 ├── README.md       # 功能说明 + 部署指南（英文，默认入口）
 ├── README.zh-CN.md # 功能说明 + 部署指南（简体中文版）
 ├── AGENTS.md       # 本文件
@@ -39,9 +41,10 @@ python -m http.server 8000   # 然后在浏览器打开 http://localhost:8000
 #   $h = Get-Content -Raw index.html
 #   if ($h -match '(?s)<script>(.*?)</script>') { Set-Content tmp.js $matches[1]; node --check tmp.js }
 
-# 构建 / 运行容器（详见 README.md）
-docker build --build-arg AUTH_USER=<user> --build-arg AUTH_PASS=<pass> -t pomodoro:latest .
-docker run -d --name pomodoro --restart unless-stopped -p 8080:80 pomodoro:latest
+# 构建 / 运行容器（详见 README.md，凭据在启动时以环境变量传入）
+docker build -t pomodoro:latest .
+docker run -d --name pomodoro --restart unless-stopped -p 8080:80 \
+  -e AUTH_USER=<user> -e AUTH_PASS=<pass> pomodoro:latest
 ```
 
 ## 核心实现细节（修改前必读）
@@ -69,7 +72,9 @@ docker run -d --name pomodoro --restart unless-stopped -p 8080:80 pomodoro:lates
 
 ### 鉴权与部署
 - 鉴权完全在 nginx 层：`nginx.conf` 中 `auth_basic` + `auth_basic_user_file /etc/nginx/.htpasswd`，未授权连页面内容都拿不到。
-- `Dockerfile` 通过构建 ARG `AUTH_USER` / `AUTH_PASS` 用 `htpasswd -bc` 生成凭据；更安全的运行时挂载方式见 README「方式二」。
+- 凭据以**容器环境变量** `AUTH_USER` / `AUTH_PASS` 在启动时传入（`docker run -e`）：`entrypoint.sh` 校验变量缺失则 fail fast，用 `htpasswd -bcB` 现场生成 htpasswd 后 `exec` 启动 nginx。**不要改回构建期 ARG** —— 凭据不应写入镜像。
+- 修改凭据 = 删除容器后用新环境变量重建；环境变量可通过 `docker inspect` 看到，属容器标准情况。
+- `entrypoint.sh` 为 POSIX shell：保持 `#!/bin/sh` 与 `set -e`；Dockerfile 已用 `sed` 去除 CRLF，`.gitattributes` 强制 `*.sh` 为 LF，新增 shell 脚本时保持同样处理。
 - **页面代码中不得出现密码、token 或任何鉴权逻辑**（Basic Auth 由服务器强制，客户端做鉴权等于没有）。
 
 ## 修改指南
